@@ -1,0 +1,120 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Waiver Check</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
+    input, button { font-size: 16px; padding: 10px; }
+    input { width: 360px; max-width: 100%; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .result { margin-top: 18px; padding: 12px; border: 1px solid #ddd; border-radius: 10px; }
+    .ok { border-color: #6aa84f; }
+    .no { border-color: #cc0000; }
+    code { background: #f6f6f6; padding: 2px 5px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h1>SCC Waiver Check - Testing Only!</h1>
+  Enter your email in the space below. If you've not signed in the last 10 days you'll be asked to sign.
+  <br><br>
+  It also checks the version of the form your signing. If we have a more recent one we will direct you to that.
+  <br><br>
+  Thank you!
+  <br><br>
+
+  <div class="row">
+    <input id="email" type="email" placeholder="email@example.com" />
+    <button id="btn" type="button">Check</button>
+    <button id="clear" type="button">Enter Another Email</button>
+  </div>
+
+  <div id="out" class="result" style="display:none;"></div>
+
+  <script>
+    const btn = document.getElementById("btn");
+    const clearBtn = document.getElementById("clear");
+    const out = document.getElementById("out");
+    const emailInput = document.getElementById("email");
+
+    let redirectTimer = null;
+
+    function clearForm() {
+      // If a redirect is queued, cancel it
+      if (redirectTimer) {
+        clearTimeout(redirectTimer);
+        redirectTimer = null;
+      }
+
+      emailInput.value = "";
+      out.style.display = "none";
+      out.className = "result";
+      out.textContent = "";
+      emailInput.focus();
+    }
+
+    clearBtn.addEventListener("click", clearForm);
+
+    async function runCheck() {
+      // Cancel any previous redirect
+      if (redirectTimer) {
+        clearTimeout(redirectTimer);
+        redirectTimer = null;
+      }
+
+      const email = (emailInput.value || "").trim();
+      out.style.display = "block";
+      out.className = "result";
+      out.textContent = "Checking…";
+
+      if (!email) {
+        out.className = "result no";
+        out.textContent = "Please enter an email.";
+        return;
+      }
+
+      const res = await fetch(`/api/check?email=${encodeURIComponent(email)}`);
+      const data = await res.json();
+
+      if (!res.ok) {
+        out.className = "result no";
+        out.textContent = `Error: ${data?.error || "Unknown error"}`;
+        return;
+      }
+
+      if (data.signed) {
+        out.className = "result ok";
+        out.innerHTML = `
+          ✅ Signed within last 10 days<br>
+          Latest waiver ID: <code>${data.waiverId || "(unknown)"}</code><br>
+          Signed at: <code>${data.createdOn || "(unknown)"}</code>
+        `;
+      } else {
+        out.className = "result no";
+        out.innerHTML = `
+          ❌ No waiver found in the last 10 days.<br>
+          Redirecting to Smartwaiver to sign…<br>
+          <small>(Click <b>Clear</b> to cancel.)</small>
+        `;
+
+        // Send them to the waiver
+        const templateId = "a6wg8rytbzet21icewjduw";
+        const waiverUrl = `https://waiver.smartwaiver.com/w/${templateId}/web/`;
+
+        // Optional: try to prefill email (Smartwaiver may ignore unknown params)
+        const redirectUrl = `${waiverUrl}?email=${encodeURIComponent(email)}`;
+
+        redirectTimer = setTimeout(() => {
+          window.location.href = redirectUrl;
+        }, 800);
+      }
+    }
+
+    btn.addEventListener("click", runCheck);
+    emailInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runCheck();
+    });
+  </script>
+</body>
+</html>
